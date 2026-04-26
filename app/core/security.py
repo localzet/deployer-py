@@ -90,3 +90,34 @@ def check_team_access(user: User, project_teams: list) -> bool:
 	project_team_ids = {team.id for team in project_teams}
 	return bool(user_team_ids & project_team_ids)
 
+
+def check_project_access(user: User, project) -> bool:
+	"""Check if user has access to project via teams or direct assignment."""
+	if user.is_superuser:
+		return True
+	# Check direct user assignment
+	if project.users and user in project.users:
+		return True
+	# Check team assignment
+	if project.teams:
+		return check_team_access(user, project.teams)
+	return False
+
+
+def check_container_access(user: User, container) -> bool:
+	"""Check if user has access to container via teams, direct assignment, or project."""
+	if user.is_superuser:
+		return True
+	# Check direct user assignment
+	if container.users and user in container.users:
+		return True
+	# Check team assignment
+	if container.teams:
+		user_team_ids = {team.id for team in user.teams}
+		container_team_ids = {team.id for team in container.teams}
+		if user_team_ids & container_team_ids:
+			return True
+	# Check via project
+	if container.project:
+		return check_project_access(user, container.project)
+	return False

@@ -4,8 +4,8 @@ from sqlalchemy.ext.asyncio import AsyncSession
 from sqlalchemy import select
 
 from app.core.deps import get_db
-from app.core.security import get_current_user, check_team_access, get_current_active_superuser
-from app.db.models import Project, User
+from app.core.security import get_current_user, check_project_access, get_current_active_superuser
+from app.db.models import Project, User, Team
 from app.api.schemas import ProjectCreate, ProjectUpdate, ProjectResponse
 
 router = APIRouter()
@@ -17,16 +17,17 @@ async def list_projects(
 	current_user: User = Depends(get_current_user),
 ) -> list[Project]:
 	"""List all projects accessible to user."""
-	if current_user.is_superuser:
-		stmt = select(Project)
-	else:
-		# Filter by user teams
-		user_team_ids = {team.id for team in current_user.teams}
-		stmt = select(Project).join(Project.teams).where(
-			Project.teams.any(id=user_team_ids)
-		)
+	stmt = select(Project)
 	result = await db.execute(stmt)
-	return list(result.scalars().unique().all())
+	projects = list(result.scalars().all())
+	
+	# Filter by access check
+	accessible = []
+	for project in projects:
+		if check_project_access(current_user, project):
+			accessible.append(project)
+	
+	return accessible
 
 
 @router.post("/", response_model=ProjectResponse, status_code=status.HTTP_201_CREATED)
@@ -57,9 +58,8 @@ async def get_project(
 	if not project:
 		raise HTTPException(status_code=404, detail="Project not found")
 	
-	if not current_user.is_superuser:
-		if not check_team_access(current_user, project.teams):
-			raise HTTPException(status_code=403, detail="Access denied")
+	if not check_project_access(current_user, project):
+		raise HTTPException(status_code=403, detail="Access denied")
 	
 	return project
 
@@ -79,9 +79,23 @@ async def update_project(
 	if not project:
 		raise HTTPException(status_code=404, detail="Project not found")
 	
-	update_data = project_data.model_dump(exclude_unset=True)
+	update_data = project_data.model_dump(exclude_unset=True, exclude={"user_ids", "team_ids"})
+	
+	# Update basic fields
 	for field, value in update_data.items():
 		setattr(project, field, value)
+	
+	# Update user assignments
+	if project_data.user_ids is not None:
+		stmt = select(User).where(User.id.in_(project_data.user_ids))
+		result = await db.execute(stmt)
+		project.users = list(result.scalars().all())
+	
+	# Update team assignments
+	if project_data.team_ids is not None:
+		stmt = select(Team).where(Team.id.in_(project_data.team_ids))
+		result = await db.execute(stmt)
+		project.teams = list(result.scalars().all())
 	
 	await db.commit()
 	await db.refresh(project)

@@ -14,6 +14,8 @@ from app.api.routes.teams import router as teams_router
 from app.api.routes.users import router as users_router
 from app.api.routes.notifications import router as notifications_router
 from app.api.routes.settings import router as settings_router
+from app.api.routes.containers import router as containers_router
+from app.api.routes.pipelines import router as pipelines_router
 from app.db.session import init_db, session_factory
 from sqlalchemy import select, func
 from app.db.models import User
@@ -64,6 +66,8 @@ app.include_router(health_router, prefix="/api/health", tags=["health"])
 app.include_router(auth_router, prefix="/api/auth", tags=["authentication"])
 app.include_router(webhooks_router, prefix="/api/webhooks", tags=["webhooks"])
 app.include_router(projects_router, prefix="/api/projects", tags=["projects"])
+app.include_router(containers_router, prefix="/api/containers", tags=["containers"])
+app.include_router(pipelines_router, prefix="/api/pipelines", tags=["pipelines"])
 app.include_router(bindings_router, prefix="/api/bindings", tags=["bindings"])
 app.include_router(builds_router, prefix="/api/builds", tags=["builds"])
 app.include_router(teams_router, prefix="/api/teams", tags=["teams"])

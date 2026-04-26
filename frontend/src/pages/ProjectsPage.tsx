@@ -1,53 +1,101 @@
 import { useEffect, useState } from 'react';
-import { Button, Card, Group, Loader, Modal, Stack, Table, TextInput, Title } from '@mantine/core';
+import { Button, Card, Group, Loader, Modal, Stack, Table, TextInput, Title, MultiSelect, PasswordInput, Tabs } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
 import { api } from '@/api/client';
 
 type Project = {
   id: number;
   name: string;
-  repo_full_name?: string;
-  default_branch?: string;
+  description?: string;
+  github_token?: string;
+};
+
+type User = {
+  id: number;
+  username: string;
+};
+
+type Team = {
+  id: number;
+  name: string;
 };
 
 export function ProjectsPage() {
   const [items, setItems] = useState<Project[]>([]);
+  const [users, setUsers] = useState<User[]>([]);
+  const [teams, setTeams] = useState<Team[]>([]);
   const [loading, setLoading] = useState(true);
   const [opened, { open, close }] = useDisclosure(false);
   const [editing, setEditing] = useState<Project | null>(null);
-  const [form, setForm] = useState({ name: '', repo_full_name: '', default_branch: 'main', description: '' });
+  const [form, setForm] = useState({
+    name: '',
+    description: '',
+    github_token: '',
+    user_ids: [] as number[],
+    team_ids: [] as number[],
+  });
 
   useEffect(() => {
-    (async () => {
-      try {
-        const res = await api.get<Project[]>('/api/projects/');
-        setItems(res.data ?? []);
-      } finally {
-        setLoading(false);
-      }
-    })();
+    loadData();
   }, []);
+
+  async function loadData() {
+    try {
+      const [projectsRes, usersRes, teamsRes] = await Promise.all([
+        api.get<Project[]>('/api/projects/'),
+        api.get<User[]>('/api/users/'),
+        api.get<Team[]>('/api/teams/'),
+      ]);
+      setItems(projectsRes.data ?? []);
+      setUsers(usersRes.data ?? []);
+      setTeams(teamsRes.data ?? []);
+    } finally {
+      setLoading(false);
+    }
+  }
 
   function startCreate() {
     setEditing(null);
-    setForm({ name: '', repo_full_name: '', default_branch: 'main', description: '' });
+    setForm({ name: '', description: '', github_token: '', user_ids: [], team_ids: [] });
     open();
   }
 
-  function startEdit(p: Project) {
+  async function startEdit(p: Project) {
     setEditing(p);
-    setForm({ name: p.name, repo_full_name: p.repo_full_name || '', default_branch: p.default_branch || 'main', description: (p as any).description || '' });
+    // Load full project data to get user_ids and team_ids
+    try {
+      const res = await api.get<Project & { users?: User[], teams?: Team[] }>(`/api/projects/${p.id}`);
+      const project = res.data;
+      setForm({
+        name: project.name,
+        description: project.description || '',
+        github_token: '',
+        user_ids: project.users?.map(u => u.id) || [],
+        team_ids: project.teams?.map(t => t.id) || [],
+      });
+    } catch {
+      setForm({
+        name: p.name,
+        description: p.description || '',
+        github_token: '',
+        user_ids: [],
+        team_ids: [],
+      });
+    }
     open();
   }
 
   async function saveProject() {
+    const payload = {
+      ...form,
+      github_token: form.github_token || undefined,
+    };
     if (editing) {
-      await api.put(`/api/projects/${editing.id}`, form);
+      await api.put(`/api/projects/${editing.id}`, payload);
     } else {
-      await api.post('/api/projects/', form);
+      await api.post('/api/projects/', payload);
     }
-    const res = await api.get<Project[]>('/api/projects/');
-    setItems(res.data ?? []);
+    await loadData();
     close();
   }
 
@@ -72,8 +120,7 @@ export function ProjectsPage() {
               <Table.Tr>
                 <Table.Th>ID</Table.Th>
                 <Table.Th>Название</Table.Th>
-                <Table.Th>Репозиторий</Table.Th>
-                <Table.Th>Ветка</Table.Th>
+                <Table.Th>Описание</Table.Th>
                 <Table.Th></Table.Th>
               </Table.Tr>
             </Table.Thead>
@@ -82,8 +129,7 @@ export function ProjectsPage() {
                 <Table.Tr key={p.id}>
                   <Table.Td>{p.id}</Table.Td>
                   <Table.Td>{p.name}</Table.Td>
-                  <Table.Td>{p.repo_full_name ?? '-'}</Table.Td>
-                  <Table.Td>{p.default_branch ?? '-'}</Table.Td>
+                  <Table.Td>{p.description || '-'}</Table.Td>
                   <Table.Td>
                     <Group gap="xs">
                       <Button size="compact-xs" variant="light" onClick={() => startEdit(p)}>Изменить</Button>
@@ -97,16 +143,46 @@ export function ProjectsPage() {
         )}
       </Card>
 
-      <Modal opened={opened} onClose={close} title={editing ? 'Изменить проект' : 'Добавить проект'}>
-        <Stack>
-          <TextInput label="Название" value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} required />
-          <TextInput label="Репозиторий (owner/repo)" value={form.repo_full_name} onChange={(e) => setForm({ ...form, repo_full_name: e.currentTarget.value })} required />
-          <TextInput label="Ветка по умолчанию" value={form.default_branch} onChange={(e) => setForm({ ...form, default_branch: e.currentTarget.value })} />
-          <TextInput label="Описание" value={form.description} onChange={(e) => setForm({ ...form, description: e.currentTarget.value })} />
-          <Group justify="flex-end">
-            <Button onClick={saveProject}>{editing ? 'Сохранить' : 'Создать'}</Button>
-          </Group>
-        </Stack>
+      <Modal opened={opened} onClose={close} title={editing ? 'Изменить проект' : 'Добавить проект'} size="lg">
+        <Tabs defaultValue="basic">
+          <Tabs.List>
+            <Tabs.Tab value="basic">Основное</Tabs.Tab>
+            <Tabs.Tab value="access">Права доступа</Tabs.Tab>
+          </Tabs.List>
+
+          <Tabs.Panel value="basic" pt="md">
+            <Stack>
+              <TextInput label="Название" value={form.name} onChange={(e) => setForm({ ...form, name: e.currentTarget.value })} required />
+              <TextInput label="Описание" value={form.description} onChange={(e) => setForm({ ...form, description: e.currentTarget.value })} />
+              <PasswordInput label="GitHub токен (для приватных репозиториев)" value={form.github_token} onChange={(e) => setForm({ ...form, github_token: e.currentTarget.value })} />
+            </Stack>
+          </Tabs.Panel>
+
+          <Tabs.Panel value="access" pt="md">
+            <Stack>
+              <MultiSelect
+                label="Пользователи"
+                data={users.map(u => ({ value: u.id.toString(), label: u.username }))}
+                value={form.user_ids.map(String)}
+                onChange={(v) => setForm({ ...form, user_ids: v.map(Number) })}
+                placeholder="Выберите пользователей"
+                searchable
+              />
+              <MultiSelect
+                label="Группы"
+                data={teams.map(t => ({ value: t.id.toString(), label: t.name }))}
+                value={form.team_ids.map(String)}
+                onChange={(v) => setForm({ ...form, team_ids: v.map(Number) })}
+                placeholder="Выберите группы"
+                searchable
+              />
+            </Stack>
+          </Tabs.Panel>
+        </Tabs>
+
+        <Group justify="flex-end" mt="md">
+          <Button onClick={saveProject}>{editing ? 'Сохранить' : 'Создать'}</Button>
+        </Group>
       </Modal>
     </>
   );

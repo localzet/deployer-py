@@ -232,3 +232,32 @@ MIT License - see LICENSE file for details.
 ## Contributing
 
 Contributions welcome! Please open an issue or pull request.
+
+## CI/CD (GitHub Actions + GHCR)
+
+Добавлен workflow `CI/CD`, который выполняет тесты, собирает multi-arch Docker-образ и пушит его в GitHub Container Registry (GHCR).
+
+- Файл workflow: [.github/workflows/ci-cd.yml](.github/workflows/ci-cd.yml)
+
+Требования и секреты (Repository > Settings > Secrets & variables > Actions):
+
+- `GITHUB_TOKEN` — используется автоматически, в репозитории должно быть разрешение на `packages: write` (может потребоваться включить в настройках репозитория).
+- `SSH_HOST`, `SSH_USER`, `SSH_PRIVATE_KEY`, `SSH_PORT` — опционально, для автоматического деплоя на сервер по SSH (стадия `deploy` выполняется только если `SSH_HOST` задан).
+
+Как это работает:
+
+- На `push` в ветку `main` происходит: тесты → сборка и пуш образа `ghcr.io/<owner>/<repo>:latest` и `ghcr.io/<owner>/<repo>:<sha>` → опциональный деплой на сервер.
+- На `push` тэга `v*` дополнительно пушится тегированный образ по версии.
+
+Ручной деплой (пример):
+
+```bash
+# Скачиваем образ с GHCR (пример):
+docker pull ghcr.io/<OWNER>/<REPO>:latest
+
+# Запускаем контейнер локально:
+docker run -d --name deployer -p 8000:8000 ghcr.io/<OWNER>/<REPO>:latest
+```
+
+Если вы используете `docker-compose` на сервере, замените команды в шаге `deploy` на `docker-compose pull && docker-compose up -d`.
+

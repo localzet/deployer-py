@@ -1,6 +1,6 @@
 import { AppShell, Burger, Group, NavLink, ScrollArea, Text } from '@mantine/core';
 import { useDisclosure } from '@mantine/hooks';
-import { IconGauge, IconUsers, IconPackage, IconSettings2, IconSettings } from '@tabler/icons-react';
+import { IconGauge, IconUsers, IconPackage, IconSettings2, IconSettings, IconBox } from '@tabler/icons-react';
 import { Link, Outlet, useLocation, useNavigate } from 'react-router-dom';
 import { useAuthStore } from '@/store/auth';
 
@@ -55,6 +55,13 @@ export function AppShellLayout() {
             label="Проекты"
             leftSection={<IconPackage size={18} />}
             active={location.pathname.startsWith('/projects')}
+          />
+          <NavLink
+            component={Link}
+            to="/containers"
+            label="Контейнеры"
+            leftSection={<IconBox size={18} />}
+            active={location.pathname.startsWith('/containers')}
           />
           <NavLink
             component={Link}

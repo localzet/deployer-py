@@ -11,6 +11,8 @@ import { UsersPage } from '@/pages/UsersPage';
 import { ProjectsPage } from '@/pages/ProjectsPage';
 import { BuildsPage } from '@/pages/BuildsPage';
 import { SettingsPage } from '@/pages/SettingsPage';
+import { ContainersPage } from '@/pages/ContainersPage';
+import { ContainerPipelinesPage } from '@/pages/ContainerPipelinesPage';
 
 export default function App() {
   return (
@@ -27,6 +29,8 @@ export default function App() {
         <Route index element={<DashboardPage />} />
         <Route path="users" element={<UsersPage />} />
         <Route path="projects" element={<ProjectsPage />} />
+        <Route path="containers" element={<ContainersPage />} />
+        <Route path="containers/:containerId/pipelines" element={<ContainerPipelinesPage />} />
         <Route path="builds" element={<BuildsPage />} />
         <Route path="settings" element={<SettingsPage />} />
       </Route>
